@@ -1,0 +1,615 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Procesador de Registro de Asistencia</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            color: #333;
+        }
+        
+        .container {
+            background: white;
+            border-radius: 15px;
+            padding: 30px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+        }
+        
+        h1 {
+            color: #4a5568;
+            text-align: center;
+            margin-bottom: 30px;
+            font-size: 2.2em;
+        }
+        
+        .upload-area {
+            border: 2px dashed #cbd5e0;
+            border-radius: 10px;
+            padding: 40px;
+            text-align: center;
+            transition: all 0.3s ease;
+            margin-bottom: 20px;
+            cursor: pointer;
+            background: #f8fafc;
+        }
+        
+        .upload-area:hover {
+            border-color: #667eea;
+            background: #eef2ff;
+        }
+        
+        .upload-area.dragover {
+            border-color: #667eea;
+            background: #eef2ff;
+            transform: scale(1.02);
+        }
+        
+        .file-input {
+            display: none;
+        }
+        
+        .upload-button {
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 16px;
+            transition: transform 0.2s;
+        }
+        
+        .upload-button:hover {
+            transform: translateY(-2px);
+        }
+        
+        .process-button {
+            width: 100%;
+            background: linear-gradient(135deg, #48bb78, #38a169);
+            color: white;
+            border: none;
+            padding: 15px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 18px;
+            font-weight: bold;
+            margin: 20px 0;
+            transition: all 0.3s ease;
+            display: none;
+        }
+        
+        .process-button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(72, 187, 120, 0.3);
+        }
+        
+        .process-button:disabled {
+            background: #a0aec0;
+            cursor: not-allowed;
+            transform: none;
+        }
+        
+        .status {
+            padding: 15px;
+            border-radius: 8px;
+            margin: 15px 0;
+            display: none;
+        }
+        
+        .status.success {
+            background: #c6f6d5;
+            border: 1px solid #48bb78;
+            color: #22543d;
+        }
+        
+        .status.error {
+            background: #fed7d7;
+            border: 1px solid #e53e3e;
+            color: #742a2a;
+        }
+        
+        .status.info {
+            background: #bee3f8;
+            border: 1px solid #3182ce;
+            color: #2a4365;
+        }
+        
+        .file-info {
+            background: #edf2f7;
+            padding: 15px;
+            border-radius: 8px;
+            margin: 15px 0;
+            display: none;
+        }
+        
+        .download-link {
+            display: inline-block;
+            background: #667eea;
+            color: white;
+            padding: 10px 20px;
+            text-decoration: none;
+            border-radius: 6px;
+            margin-top: 10px;
+            transition: background 0.3s;
+        }
+        
+        .download-link:hover {
+            background: #5a67d8;
+        }
+        
+        .loading {
+            display: none;
+            text-align: center;
+            margin: 20px 0;
+        }
+        
+        .spinner {
+            border: 3px solid #f3f3f3;
+            border-top: 3px solid #667eea;
+            border-radius: 50%;
+            width: 30px;
+            height: 30px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 10px;
+        }
+        
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        
+        .instructions {
+            background: #f0fff4;
+            border: 1px solid #48bb78;
+            border-radius: 8px;
+            padding: 20px;
+            margin-bottom: 20px;
+        }
+        
+        .instructions h3 {
+            color: #22543d;
+            margin-top: 0;
+        }
+        
+        .instructions ul {
+            color: #2d3748;
+            line-height: 1.6;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>📊 Procesador de Registro de Asistencia</h1>
+        
+        <div class="instructions">
+            <h3>📋 Instrucciones:</h3>
+            <ul>
+                <li>Selecciona o arrastra el archivo de registro (.xls o .xlsx)</li>
+                <li>Haz clic en "Procesar Registro"</li>
+                <li>El sistema marcará en rojo las llegadas tardías (después de 6:45 AM)</li>
+                <li>Descarga el archivo procesado</li>
+            </ul>
+        </div>
+        
+        <div class="upload-area" id="uploadArea">
+            <div>
+                <svg width="50" height="50" viewBox="0 0 24 24" fill="#cbd5e0" style="margin-bottom: 15px;">
+                    <path d="M14,2H6A2,2 0 0,0 4,4V20A2,2 0 0,0 6,22H18A2,2 0 0,0 20,20V8L14,2M18,20H6V4H13V9H18V20Z"/>
+                </svg>
+                <p style="font-size: 18px; margin: 10px 0;">Arrastra tu archivo aquí o</p>
+                <button class="upload-button" onclick="document.getElementById('fileInput').click()">
+                    Seleccionar Archivo
+                </button>
+                <p style="color: #718096; margin-top: 15px;">Formatos soportados: .xls, .xlsx</p>
+            </div>
+        </div>
+        
+        <input type="file" id="fileInput" class="file-input" accept=".xls,.xlsx" />
+        
+        <div class="file-info" id="fileInfo"></div>
+        
+        <button class="process-button" id="processButton">
+            🔄 Procesar Registro
+        </button>
+        
+        <div class="loading" id="loading">
+            <div class="spinner"></div>
+            <p>Procesando archivo...</p>
+        </div>
+        
+        <div class="status" id="status"></div>
+    </div>
+
+    <script>
+        let currentFile = null;
+        
+        // Empleados con excepción
+        const empleadosExcepcion = [
+            "ROMERO MARTINEZ ANDRE ALESSANDRO",
+            "MARTINEZ ARMIJOS MAGDALENA ISABEL"
+        ];
+        
+        const uploadArea = document.getElementById('uploadArea');
+        const fileInput = document.getElementById('fileInput');
+        const fileInfo = document.getElementById('fileInfo');
+        const processButton = document.getElementById('processButton');
+        const loading = document.getElementById('loading');
+        const status = document.getElementById('status');
+        
+        // Configurar drag and drop
+        uploadArea.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            uploadArea.classList.add('dragover');
+        });
+        
+        uploadArea.addEventListener('dragleave', () => {
+            uploadArea.classList.remove('dragover');
+        });
+        
+        uploadArea.addEventListener('drop', (e) => {
+            e.preventDefault();
+            uploadArea.classList.remove('dragover');
+            const files = e.dataTransfer.files;
+            if (files.length > 0) {
+                handleFile(files[0]);
+            }
+        });
+        
+        fileInput.addEventListener('change', (e) => {
+            if (e.target.files.length > 0) {
+                handleFile(e.target.files[0]);
+            }
+        });
+        
+        function handleFile(file) {
+            if (!file.name.match(/\.(xls|xlsx)$/i)) {
+                showStatus('error', 'Por favor selecciona un archivo .xls o .xlsx');
+                return;
+            }
+            
+            currentFile = file;
+            fileInfo.innerHTML = `
+                <strong>Archivo seleccionado:</strong> ${file.name}<br>
+                <strong>Tamaño:</strong> ${(file.size / 1024).toFixed(2)} KB
+            `;
+            fileInfo.style.display = 'block';
+            processButton.style.display = 'block';
+            hideStatus();
+        }
+        
+        processButton.addEventListener('click', processFile);
+        
+        function processFile() {
+            if (!currentFile) return;
+            
+            showLoading(true);
+            processButton.disabled = true;
+            
+            const reader = new FileReader();
+            reader.onload = async function(e) {
+                try {
+                    const data = new Uint8Array(e.target.result);
+                    
+                    // Verificar si ExcelJS está disponible
+                    if (typeof ExcelJS === 'undefined') {
+                        throw new Error('ExcelJS no se cargó correctamente. Intentando método alternativo...');
+                    }
+                    
+                    // Usar ExcelJS para mejor manejo de estilos
+                    const workbook = new ExcelJS.Workbook();
+                    
+                    // Detectar el tipo de archivo
+                    const isXLS = currentFile.name.toLowerCase().endsWith('.xls');
+                    
+                    if (isXLS) {
+                        // Para archivos .xls, convertir primero con XLSX
+                        const xlsWorkbook = XLSX.read(data, { type: 'array' });
+                        const xlsWorksheet = xlsWorkbook.Sheets[xlsWorkbook.SheetNames[0]];
+                        const jsonData = XLSX.utils.sheet_to_json(xlsWorksheet, { header: 1, raw: false });
+                        
+                        // Crear nuevo workbook con ExcelJS
+                        const worksheet = workbook.addWorksheet('Registro');
+                        
+                        // Agregar datos
+                        jsonData.forEach((row, index) => {
+                            const excelRow = worksheet.addRow(row);
+                        });
+                    } else {
+                        // Para archivos .xlsx, leer directamente
+                        await workbook.xlsx.load(data);
+                    }
+                    
+                    const worksheet = workbook.getWorksheet(1);
+                    
+                    if (!worksheet) {
+                        throw new Error('No se pudo acceder a la hoja de cálculo');
+                    }
+                    
+                    // Procesar los datos
+                    processAttendanceDataWithExcelJS(worksheet);
+                    
+                    // Generar archivo
+                    const buffer = await workbook.xlsx.writeBuffer();
+                    const blob = new Blob([buffer], { 
+                        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' 
+                    });
+                    const url = URL.createObjectURL(blob);
+                    const fileName = currentFile.name.replace(/\.(xls|xlsx)$/i, '_Procesado.xlsx');
+                    
+                    showLoading(false);
+                    processButton.disabled = false;
+                    
+                    showStatus('success', `
+                        ✅ Archivo procesado correctamente<br>
+                        <a href="${url}" download="${fileName}" class="download-link">
+                            📥 Descargar ${fileName}
+                        </a>
+                    `);
+                    
+                } catch (error) {
+                    console.error('Error detallado:', error);
+                    
+                    // Fallback: usar método alternativo con marcadores de texto
+                    try {
+                        await processFileWithFallback(e.target.result);
+                    } catch (fallbackError) {
+                        showLoading(false);
+                        processButton.disabled = false;
+                        showStatus('error', 'Error al procesar el archivo: ' + error.message);
+                        console.error('Error de fallback:', fallbackError);
+                    }
+                }
+            };
+            
+            reader.readAsArrayBuffer(currentFile);
+        }
+        
+        function processAttendanceDataWithExcelJS(worksheet) {
+            const horaLimite = { horas: 6, minutos: 45 };
+            
+            // Verificar que el worksheet existe y tiene el método eachRow
+            if (!worksheet || typeof worksheet.eachRow !== 'function') {
+                throw new Error('Worksheet inválido o ExcelJS no cargado correctamente');
+            }
+            
+            // Primero: corregir horas de entrada para empleados con excepción
+            worksheet.eachRow((row, rowNumber) => {
+                if (rowNumber >= 3) { // Desde la fila 3
+                    const nombreCell = row.getCell(2); // Columna B
+                    const nombre = nombreCell.value;
+                    
+                    if (nombre && empleadosExcepcion.some(emp => 
+                        nombre.toString().trim().toUpperCase() === emp.toUpperCase()
+                    )) {
+                        // Corregir horas para empleados con excepción
+                        for (let colIndex = 4; colIndex <= row.cellCount; colIndex++) {
+                            const cell = row.getCell(colIndex);
+                            const valor = cell.value;
+                            
+                            if (valor && typeof valor === 'string') {
+                                const partes = valor.split(' ');
+                                if (partes.length > 0) {
+                                    try {
+                                        const [horas, minutos] = partes[0].split(':').map(Number);
+                                        if (!isNaN(horas) && !isNaN(minutos)) {
+                                            const horaEntrada = horas * 60 + minutos;
+                                            const horaLimiteMinutos = horaLimite.horas * 60 + horaLimite.minutos;
+                                            
+                                            if (horaEntrada > horaLimiteMinutos) {
+                                                partes[0] = "06:45";
+                                                cell.value = partes.join(' ');
+                                            }
+                                        }
+                                    } catch (e) {
+                                        // Ignorar errores de formato
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+            
+            // Segundo: aplicar formato rojo a llegadas tardías
+            worksheet.eachRow((row, rowNumber) => {
+                if (rowNumber >= 3) { // Desde la fila 3
+                    for (let colIndex = 4; colIndex <= row.cellCount; colIndex++) {
+                        const cell = row.getCell(colIndex);
+                        const valor = cell.value;
+                        
+                        if (valor && typeof valor === 'string') {
+                            try {
+                                const horaEntrada = valor.split(' ')[0];
+                                const [horas, minutos] = horaEntrada.split(':').map(Number);
+                                
+                                if (!isNaN(horas) && !isNaN(minutos)) {
+                                    const horaEnMinutos = horas * 60 + minutos;
+                                    const horaLimiteMinutos = horaLimite.horas * 60 + horaLimite.minutos;
+                                    
+                                    if (horaEnMinutos > horaLimiteMinutos) {
+                                        // Aplicar fondo rojo
+                                        cell.fill = {
+                                            type: 'pattern',
+                                            pattern: 'solid',
+                                            fgColor: { argb: 'FFFF0000' }
+                                        };
+                                    }
+                                }
+                            } catch (e) {
+                                // Ignorar errores de formato
+                            }
+                        }
+                    }
+                }
+            });
+            
+            // Tercero: eliminar columnas A y C
+            worksheet.spliceColumns(1, 1); // Eliminar columna A
+            worksheet.spliceColumns(2, 1); // Eliminar lo que era columna C (ahora es la 2)
+            
+            // Cuarto: configurar anchos de columna
+            worksheet.getColumn(1).width = 35.44; // Nombres
+            for (let i = 2; i <= 26; i++) {
+                worksheet.getColumn(i).width = 11.00;
+            }
+        }
+        
+        // Método de respaldo usando XLSX con marcadores visuales
+        async function processFileWithFallback(arrayBuffer) {
+            const data = new Uint8Array(arrayBuffer);
+            const workbook = XLSX.read(data, { type: 'array' });
+            const worksheet = workbook.Sheets[workbook.SheetNames[0]];
+            
+            // Convertir a formato JSON para procesamiento
+            const jsonData = XLSX.utils.sheet_to_json(worksheet, { 
+                header: 1, 
+                raw: false,
+                dateNF: 'HH:MM'
+            });
+            
+            // Procesar los datos con marcadores visuales
+            const processedData = processAttendanceDataWithMarkers(jsonData);
+            
+            // Crear nuevo workbook
+            const newWorkbook = XLSX.utils.book_new();
+            const newWorksheet = XLSX.utils.aoa_to_sheet(processedData);
+            
+            // Configurar anchos de columna
+            const colWidths = [
+                { wch: 35 }, // Columna A (Nombres)
+                ...Array(25).fill({ wch: 11 }) // Columnas B-Z
+            ];
+            newWorksheet['!cols'] = colWidths;
+            
+            XLSX.utils.book_append_sheet(newWorkbook, newWorksheet, 'Registro');
+            
+            // Generar archivo
+            const wbout = XLSX.write(newWorkbook, { 
+                bookType: 'xlsx', 
+                type: 'array'
+            });
+            
+            // Crear link de descarga
+            const blob = new Blob([wbout], { type: 'application/octet-stream' });
+            const url = URL.createObjectURL(blob);
+            const fileName = currentFile.name.replace(/\.(xls|xlsx)$/i, '_Procesado.xlsx');
+            
+            showLoading(false);
+            processButton.disabled = false;
+            
+            showStatus('success', `
+                ✅ Archivo procesado correctamente (modo compatibilidad)<br>
+                <small>Nota: Las celdas tardías están marcadas con ⚠️ debido a limitaciones del navegador</small><br>
+                <a href="${url}" download="${fileName}" class="download-link">
+                    📥 Descargar ${fileName}
+                </a>
+            `);
+        }
+        
+        function processAttendanceDataWithMarkers(data) {
+            const processedData = [...data];
+            
+            // Si hay datos suficientes, procesar desde la fila 3 (índice 2)
+            if (processedData.length > 2) {
+                // Primero: corregir horas de entrada para empleados con excepción
+                for (let i = 2; i < processedData.length; i++) {
+                    const row = processedData[i];
+                    if (row && row.length > 1) {
+                        const nombre = row[1]; // Columna B después de eliminar A
+                        
+                        if (nombre && empleadosExcepcion.some(emp => 
+                            nombre.toString().trim().toUpperCase() === emp.toUpperCase()
+                        )) {
+                            // Corregir horas de entrada para empleados con excepción
+                            for (let j = 3; j < row.length; j++) { // Desde columna D
+                                const valor = row[j];
+                                if (valor && typeof valor === 'string') {
+                                    const partes = valor.split(' ');
+                                    if (partes.length > 0) {
+                                        try {
+                                            const [horas, minutos] = partes[0].split(':').map(Number);
+                                            if (!isNaN(horas) && !isNaN(minutos)) {
+                                                const horaEntrada = horas * 60 + minutos;
+                                                const horaLimite = 6 * 60 + 45; // 6:45 en minutos
+                                                
+                                                if (horaEntrada > horaLimite) {
+                                                    partes[0] = "06:45";
+                                                    row[j] = partes.join(' ');
+                                                }
+                                            }
+                                        } catch (e) {
+                                            // Ignorar errores de formato
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                
+                // Segundo: marcar llegadas tardías con símbolo visual
+                for (let i = 2; i < processedData.length; i++) {
+                    const row = processedData[i];
+                    if (row && row.length > 3) {
+                        for (let j = 3; j < row.length; j++) {
+                            const valor = row[j];
+                            if (valor && typeof valor === 'string') {
+                                try {
+                                    const horaEntrada = valor.split(' ')[0];
+                                    const [horas, minutos] = horaEntrada.split(':').map(Number);
+                                    if (!isNaN(horas) && !isNaN(minutos)) {
+                                        const horaEnMinutos = horas * 60 + minutos;
+                                        const horaLimite = 6 * 60 + 45; // 6:45
+                                        
+                                        if (horaEnMinutos > horaLimite) {
+                                            row[j] = `⚠️${valor}`;
+                                        }
+                                    }
+                                } catch (e) {
+                                    // Ignorar errores de formato
+                                }
+                            }
+                        }
+                    }
+                }
+                
+                // Tercero: eliminar columnas A y C
+                for (let i = 0; i < processedData.length; i++) {
+                    if (processedData[i] && processedData[i].length > 0) {
+                        // Remover columna A (índice 0) y luego C (que se convierte en índice 1)
+                        processedData[i].splice(0, 1); // Eliminar columna A
+                        if (processedData[i].length > 1) {
+                            processedData[i].splice(1, 1); // Eliminar lo que era columna C
+                        }
+                    }
+                }
+            }
+            
+            return processedData;
+        }
+        
+        function showLoading(show) {
+            loading.style.display = show ? 'block' : 'none';
+        }
+        
+        function showStatus(type, message) {
+            status.className = `status ${type}`;
+            status.innerHTML = message;
+            status.style.display = 'block';
+        }
+        
+        function hideStatus() {
+            status.style.display = 'none';
+        }
+    </script>
+</body>
+</html>
